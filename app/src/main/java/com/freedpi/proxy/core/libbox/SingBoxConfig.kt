@@ -109,7 +109,8 @@ object SingBoxConfig {
             .put("server", uri.host)
             .put("server_port", uri.port)
             .put("uuid", uri.user)
-            .apply { uri.query["flow"]?.let { put("flow", it) } }
+            // sing-box rejects the client-only `-udp443` suffix, so drop it.
+            .apply { uri.query["flow"]?.replace("-udp443", "")?.takeIf { it.isNotBlank() }?.let { put("flow", it) } }
             .put("tls", tls)
             .apply { transportFor(uri)?.let { put("transport", it) } }
     }
@@ -149,6 +150,7 @@ object SingBoxConfig {
             .put("server_port", uri.port)
             .put("password", uri.user)
             .put("tls", tlsFor(uri))
+            .apply { transportFor(uri)?.let { put("transport", it) } }
     }
 
     private fun hysteria2(node: ProxyNodeEntity): JSONObject? {
@@ -187,10 +189,16 @@ object SingBoxConfig {
     }
 
     private fun tlsFor(uri: UriParts): JSONObject = JSONObject().apply {
-        put("enabled", true)
+        val security = uri.query["security"]
+        // `security=none` (ws without TLS) and plain port 80 must stay readable.
+        val enabled = security == "tls" || security == "reality" || (security == null && uri.port != 80)
+        put("enabled", enabled)
+        if (!enabled) return@apply
         put("server_name", uri.query["sni"] ?: uri.query["host"] ?: uri.host)
         put("utls", JSONObject().put("enabled", true).put("fingerprint", uri.query["fp"] ?: "chrome"))
-        if (uri.query["security"] == "reality") {
+        uri.query["alpn"]?.split(",")?.filter { it.isNotBlank() }?.let { put("alpn", JSONArray(it)) }
+        if (uri.query["allowInsecure"] == "1" || uri.query["insecure"] == "1") put("insecure", true)
+        if (security == "reality") {
             put(
                 "reality",
                 JSONObject()

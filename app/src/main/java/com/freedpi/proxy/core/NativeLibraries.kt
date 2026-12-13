@@ -12,7 +12,9 @@ object NativeLibraries {
     const val LIBV2RAY = "gojni"
     const val BYEDPI = "byedpi"
 
-    val all = listOf(LIBBOX, LIBV2RAY, BYEDPI)
+    // Xray (LIBV2RAY) is not shipped yet: sing-box serves every protocol, and
+    // both gomobile AARs in one process crash. It must not count as missing.
+    val all = listOf(LIBBOX, BYEDPI)
 
     /** Returns true when the library can be loaded on this device. */
     fun isLoadable(name: String): Boolean = runCatching {

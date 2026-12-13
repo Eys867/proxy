@@ -26,6 +26,10 @@ interface ProxyNodeDao {
     @Query("SELECT * FROM proxy_nodes WHERE alive = 1 ORDER BY lastLatencyMs IS NULL, lastLatencyMs ASC")
     fun observeAlive(): Flow<List<ProxyNodeEntity>>
 
+    /** Any stored node, alive or not: used when the ping marked everything dead. */
+    @Query("SELECT * FROM proxy_nodes ORDER BY lastLatencyMs IS NULL, lastLatencyMs ASC LIMIT :limit")
+    suspend fun getAny(limit: Int): List<ProxyNodeEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(nodes: List<ProxyNodeEntity>)
 

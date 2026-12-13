@@ -109,7 +109,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ------------------------------------------------------------ subscriptions ---
 
     fun addSource(name: String, primaryUrl: String) {
-        val primary = primaryUrl.trim()
+        // Keyboards add spaces after dots; a pasted link must still stay one token.
+        val primary = primaryUrl.filterNot { it.isWhitespace() }
         if (!primary.startsWith("http")) return
         val id = UUID.randomUUID().toString()
         val label = name.trim().ifBlank { primary.substringAfter("://").substringBefore("/") }

@@ -103,9 +103,13 @@ internal class LibboxPlatform(
         val manager = connectivity ?: return
         val link = manager.getLinkProperties(network) ?: return
         val name = link.interfaceName ?: return
-        val index = runCatching { java.net.NetworkInterface.getByName(name)?.index }.getOrNull() ?: return
         val caps = manager.getNetworkCapabilities(network)
+        // The default callback also reports our own VPN: using tun0 as the dial
+        // interface leaves sing-box with no usable network at all.
+        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return
+        val index = runCatching { java.net.NetworkInterface.getByName(name)?.index }.getOrNull() ?: return
         val expensive = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)?.not() ?: false
+        Log.i(TAG, "default interface: $name index=$index")
         val constrained = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_CONGESTED)?.not() ?: false
         runCatching { listener.updateDefaultInterface(name, index, expensive, constrained) }
             .onFailure { Log.e(TAG, "updateDefaultInterface($name) failed", it) }
@@ -119,8 +123,13 @@ internal class LibboxPlatform(
                         name = nif.name
                         index = nif.index
                         mtu = nif.mtu
+                        // sing-box parses these with MustParsePrefix: a bare
+                        // address (or one with a %zone) panics the whole process.
                         addresses = StringList(
-                            nif.interfaceAddresses.mapNotNull { it.address?.hostAddress },
+                            nif.interfaceAddresses.mapNotNull { link ->
+                                val host = link.address?.hostAddress ?: return@mapNotNull null
+                                "${host.substringBefore('%')}/${link.networkPrefixLength}"
+                            },
                         )
                         flags = if (nif.isUp) 1 else 0
                         type = 0

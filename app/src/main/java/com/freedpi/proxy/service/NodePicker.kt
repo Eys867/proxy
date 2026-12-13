@@ -40,8 +40,14 @@ class NodePicker(
     /** Best living node, never one of [excluded]. Null when everything is used or dead. */
     suspend fun best(excluded: Set<String>): Pick? {
         val alive = nodeDao.getBest(ALIVE_WINDOW).filter { it.id !in excluded }
+        // A failed ping must not block the tunnel: try stored nodes anyway.
+        val any = nodeDao.getAny(ALL_NODES).filter { it.id !in excluded }
+        android.util.Log.i(
+            "NodePicker",
+            "alive=${alive.size} any=${any.size} excluded=${excluded.size} first=${any.firstOrNull()?.let { it.protocol + "/" + it.host }}",
+        )
         val node = alive.firstOrNull()
-            ?: nodeDao.getBest(ALL_NODES).firstOrNull { it.id !in excluded }
+            ?: any.firstOrNull()
             ?: return null
         return Pick(node, node.lastLatencyMs)
     }

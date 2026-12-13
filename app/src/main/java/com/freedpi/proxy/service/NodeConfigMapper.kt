@@ -18,12 +18,12 @@ object NodeConfigMapper {
 
     const val LOCAL_SOCKS_PORT = 1080
 
-    /** Which core can serve this protocol. */
-    fun engineTypeFor(node: ProxyNodeEntity): EngineType = when (node.protocol) {
-        "hysteria2", "tuic" -> EngineType.LIBBOX
-        "vless-reality", "vless-ws", "vmess-ws", "trojan" -> EngineType.LIBV2RAY
-        else -> EngineType.LIBBOX
-    }
+    /**
+     * sing-box serves every supported protocol. Xray (libv2ray) is not used at
+     * runtime yet: both AARs bundle the gomobile `go` runtime, and loading the
+     * Xray copy crashed on a real device. Xray needs its own process first.
+     */
+    fun engineTypeFor(node: ProxyNodeEntity): EngineType = EngineType.LIBBOX
 
     fun toConfig(node: ProxyNodeEntity, type: EngineType): EngineConfig = EngineConfig(
         type = type,

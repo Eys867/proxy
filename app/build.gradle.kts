@@ -30,10 +30,12 @@ if (!hasReleaseSigning) {
     )
 }
 
-// Local native cores (optional at this step): app/libs/libbox.aar, libv2ray.aar
-val coreAars = listOf("libbox.aar", "libv2ray.aar")
+// sing-box is the runtime core. libv2ray.aar is only a compile-time dependency:
+// both AARs bundle the gomobile `go` runtime, and packaging both crashes Xray.
+val coreAars = listOf("libbox.aar")
     .map { file("libs/$it") }
     .filter { it.exists() }
+val xrayAar = file("libs/libv2ray.aar")
 if (coreAars.isEmpty()) {
     logger.lifecycle("[core] no AAR in app/libs yet - debug build uses stub engine only.")
 }
@@ -179,6 +181,7 @@ dependencies {
     // Native cores (app/libs/libbox.aar, app/libs/libv2ray.aar).
     // Missing files make the build fail on purpose: the app no longer ships stubs.
     coreAars.forEach { implementation(files(it)) }
+    if (xrayAar.exists()) compileOnly(files(xrayAar))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
