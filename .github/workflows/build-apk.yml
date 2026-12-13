@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     env:
       # Optional release signing. Without these secrets the release APK is
@@ -51,7 +51,19 @@ jobs:
           echo "Using $SDKMANAGER"
           "$SDKMANAGER" --version
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0" \
+            "ndk;27.2.12479018" "cmake;3.22.1"
+
+      # libbox.aar is ~118 MB and libv2ray.aar ~62 MB, so they are cached and
+      # fetched by the same script a developer uses locally.
+      - name: Cache native cores
+        uses: actions/cache@v4
+        with:
+          path: app/libs
+          key: cores-${{ hashFiles('tools/fetch-cores.sh') }}-libbox-1.14.3-libv2ray-v26.12.11
+
+      - name: Fetch native cores
+        run: ./tools/fetch-cores.sh
 
       - name: Ensure Gradle wrapper
         run: |

@@ -237,6 +237,7 @@ class BypassVpnService : VpnService(), TunControl {
         }
         return when (mode) {
             BypassMode.FREE_VPN -> FreeVpnRunner(
+                context = this,
                 tun = this,
                 picker = picker,
                 scope = scope,
@@ -254,12 +255,9 @@ class BypassVpnService : VpnService(), TunControl {
             )
 
             BypassMode.ANTI_DPI -> AntiDpiRunner(
+                context = this,
                 tun = this,
                 adapter = ByeDpiAdapters.create(),
-                resolver = DohResolver(
-                    endpoint = state.dohUrl,
-                    extraEndpoints = DohServers.presets,
-                ),
                 preset = state.preset,
                 dohUrl = state.dohUrl,
                 scope = scope,
@@ -329,6 +327,8 @@ class BypassVpnService : VpnService(), TunControl {
         synchronized(sessions) { sessions += session }
         return session
     }
+
+    override fun protect(fd: Int): Boolean = super.protect(fd)
 
     // ------------------------------------------------------------------ foreground ---
 

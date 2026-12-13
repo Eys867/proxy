@@ -1,6 +1,6 @@
 package com.freedpi.proxy.service.runners
 
-import android.net.VpnService
+import android.content.Context
 import com.freedpi.proxy.core.EngineProvider
 import com.freedpi.proxy.core.EngineState
 import com.freedpi.proxy.core.TunnelEngine
@@ -8,7 +8,6 @@ import com.freedpi.proxy.service.BypassMode
 import com.freedpi.proxy.service.NodeConfigMapper
 import com.freedpi.proxy.service.NodePicker
 import com.freedpi.proxy.service.tunnel.TunControl
-import com.freedpi.proxy.service.tunnel.TunSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,11 +23,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * FREE_VPN: whole traffic through the best subscription node.
  *
- * One refresh, then connect to the best living node. A watchdog moves to the next
- * node when the engine reports an error or is no longer running. With a stub
- * engine no TUN is created, so the device never loses connectivity.
+ * One refresh, then connect to the best living node. a watchdog moves to the
+ * next node when the engine reports an error or is no longer running. The
+ * engine owns the TUN (sing-box or Xray), so the runner never builds one.
  */
 class FreeVpnRunner(
+    private val context: Context,
     private val tun: TunControl,
     private val picker: NodePicker,
     private val scope: CoroutineScope,
@@ -41,7 +41,6 @@ class FreeVpnRunner(
     private val used = mutableSetOf<String>()
 
     private var engine: TunnelEngine? = null
-    private var session: TunSession? = null
     private var watchdog: Job? = null
 
     @Volatile
@@ -72,7 +71,7 @@ class FreeVpnRunner(
         used += pick.node.id
 
         val type = NodeConfigMapper.engineTypeFor(pick.node)
-        val handle = EngineProvider.create(type)
+        val handle = EngineProvider.create(type, context, tun)
         engine = handle.engine
         publish(
             RunnerUpdate(
@@ -82,22 +81,19 @@ class FreeVpnRunner(
             )
         )
 
-        val started = handle.engine.start(NodeConfigMapper.toConfig(pick.node, type))
-        if (started.isFailure) {
-            runCatching { handle.engine.stop() }
-            engine = null
-            val reason = started.exceptionOrNull()?.message ?: "ядро не запустилось"
-            return@withContext Result.failure(IllegalStateException(reason))
+        val config = runCatching { NodeConfigMapper.toConfig(pick.node, type) }
+        if (config.isFailure) {
+            releaseNodeLocked()
+            return@withContext Result.failure(
+                IllegalStateException(config.exceptionOrNull()?.message ?: "Плохая нода"),
+            )
         }
 
-        if (!handle.stub) {
-            val newSession = tun.establish { configureFullTunnel() }
-            if (newSession == null) {
-                runCatching { handle.engine.stop() }
-                engine = null
-                return@withContext Result.failure(IllegalStateException("VPN-разрешение не выдано"))
-            }
-            session = newSession
+        val started = handle.engine.start(config.getOrThrow())
+        if (started.isFailure) {
+            val reason = started.exceptionOrNull()?.message ?: "ядро не запустилось"
+            releaseNodeLocked()
+            return@withContext Result.failure(IllegalStateException(reason))
         }
         Result.success(Unit)
     }
@@ -132,19 +128,9 @@ class FreeVpnRunner(
     }
 
     private suspend fun releaseNodeLocked() {
-        session?.close()
-        session = null
         val current = engine
         engine = null
         runCatching { current?.stop() }
-    }
-
-    private fun VpnService.Builder.configureFullTunnel() {
-        addAddress("10.111.0.2", 32)
-        addRoute("0.0.0.0", 0)
-        addDnsServer("1.1.1.1")
-        addDnsServer("8.8.8.8")
-        setMtu(1500)
     }
 
     private companion object {

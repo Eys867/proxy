@@ -1,12 +1,15 @@
 package com.freedpi.proxy.service.runners
 
+import android.content.Context
+import com.freedpi.proxy.core.EngineConfig
+import com.freedpi.proxy.core.EngineType
+import com.freedpi.proxy.core.libbox.LibboxTunnelEngine
+import com.freedpi.proxy.core.libbox.SingBoxConfig
 import com.freedpi.proxy.service.BypassMode
 import com.freedpi.proxy.service.byedpi.AntiDpiPreset
 import com.freedpi.proxy.service.byedpi.ByeDpiAdapter
-import com.freedpi.proxy.service.dns.DnsRelay
-import com.freedpi.proxy.service.dns.DohResolver
+import com.freedpi.proxy.service.byedpi.ByeDpiAdapters
 import com.freedpi.proxy.service.tunnel.TunControl
-import com.freedpi.proxy.service.tunnel.TunSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,17 +20,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * ANTI_DPI: native ByeDPI helper on 127.0.0.1:[ByeDpiAdapters.SOCKS_PORT] with a
- * TUN on top and DoH for DNS.
+ * ANTI_DPI: native ByeDPI helper (ciadpi) on 127.0.0.1:[ByeDpiAdapters.PORT].
  *
- * With the stub adapter (no libbyedpi.so) the mode connects in stub state and
- * creates no TUN, so nothing is blackholed. With the real adapter the TUN needs
- * tun2socks; when that symbol is absent the start reports an error instead.
+ * ciadpi is a socks5 proxy, so sing-box moves the packets between the TUN and
+ * that port and resolves DNS over DoH. With the stub adapter (no libbyedpi.so)
+ * no TUN is created and traffic stays direct.
  */
 class AntiDpiRunner(
+    private val context: Context,
     private val tun: TunControl,
     private val adapter: ByeDpiAdapter,
-    private val resolver: DohResolver,
     private val preset: AntiDpiPreset,
     private val dohUrl: String,
     private val scope: CoroutineScope,
@@ -36,8 +38,7 @@ class AntiDpiRunner(
 
     override val mode: BypassMode = BypassMode.ANTI_DPI
 
-    private var session: TunSession? = null
-    private var relay: Job? = null
+    private var front: LibboxTunnelEngine? = null
     private var watchdog: Job? = null
 
     override suspend fun start(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -54,33 +55,19 @@ class AntiDpiRunner(
             return@withContext Result.success(Unit)
         }
 
-        val newSession = tun.establish {
-            addAddress(TUN_ADDRESS, 32)
-            addDnsServer(TUN_ADDRESS)
-            addRoute("0.0.0.0", 0)
-            setMtu(TUN_MTU)
-        }
-        if (newSession == null) {
+        val engine = LibboxTunnelEngine(context.filesDir, tun)
+        val config = EngineConfig(
+            type = EngineType.LIBBOX,
+            rawConfig = SingBoxConfig.front(ByeDpiAdapters.PORT).toString(),
+        )
+        val frontStarted = engine.start(config)
+        if (frontStarted.isFailure) {
             runCatching { adapter.stop() }
-            return@withContext Result.failure(IllegalStateException("VPN-разрешение не выдано"))
-        }
-        session = newSession
-
-        val bridged = adapter.attachTun(newSession)
-        if (bridged.isFailure) {
-            runCatching { adapter.stop() }
-            newSession.close()
-            session = null
             return@withContext Result.failure(
-                IllegalStateException(bridged.exceptionOrNull()?.message ?: "tun2socks не запустился")
+                IllegalStateException(frontStarted.exceptionOrNull()?.message ?: "sing-box не запустился")
             )
         }
-
-        relay = DnsRelay(
-            session = newSession,
-            resolver = resolver,
-            onLatency = { latencyMs -> publish(RunnerUpdate(latencyMs = latencyMs)) },
-        ).start(scope)
+        front = engine
         watchdog = scope.launch { watchProcess() }
         Result.success(Unit)
     }
@@ -88,10 +75,8 @@ class AntiDpiRunner(
     override suspend fun stop() {
         watchdog?.cancel()
         watchdog = null
-        relay?.cancel()
-        relay = null
-        session?.close()
-        session = null
+        front?.stop()
+        front = null
         runCatching { adapter.stop() }
     }
 
@@ -106,8 +91,6 @@ class AntiDpiRunner(
     }
 
     private companion object {
-        const val TUN_ADDRESS = "10.111.0.1"
-        const val TUN_MTU = 1500
         const val WATCH_INTERVAL_MS = 5_000L
     }
 }

@@ -41,6 +41,7 @@ if (coreAars.isEmpty()) {
 android {
     namespace = "com.freedpi.proxy"
     compileSdk = 34
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.freedpi.proxy"
@@ -54,6 +55,19 @@ android {
         // Native cores: libbox / libv2ray / libbyedpi
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_STL=none")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
 
@@ -162,7 +176,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // Local native cores, present only when the user drops them into app/libs
+    // Native cores (app/libs/libbox.aar, app/libs/libv2ray.aar).
+    // Missing files make the build fail on purpose: the app no longer ships stubs.
     coreAars.forEach { implementation(files(it)) }
 
     debugImplementation("androidx.compose.ui:ui-tooling")

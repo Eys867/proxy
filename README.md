@@ -39,12 +39,42 @@ gradle wrapper --gradle-version 8.9 --distribution-type bin
 
 ## Нативные ядра
 
-- `app/libs/libbox.aar` и `app/libs/libv2ray.aar` — класть в `app/libs/`.
-- `app/src/main/jniLibs/arm64-v8a/libbyedpi.so` и
-  `app/src/main/jniLibs/armeabi-v7a/libbyedpi.so`.
+Один скрипт скачивает ядра и кладёт их на место:
 
-Без них сборка работает: Free VPN и Anti-DPI показывают режим-заглушку и не
-создают TUN.
+```bash
+./tools/fetch-cores.sh
+```
+
+Куда что попадает:
+
+| Файл | Что внутри | Откуда |
+|------|------------|--------|
+| `app/libs/libbox.aar` | sing-box (SFA SDK), ~118 МБ | JitPack: `singbox-android/libbox` 1.14.3 |
+| `app/libs/libv2ray.aar` | Xray-core, ~62 МБ | GitHub: `2dust/AndroidLibXrayLite` v26.12.11 |
+| `app/src/main/cpp/byedpi/` | исходники ciadpi (ByeDPI), MIT | GitHub: `hufrea/byedpi` |
+
+`libbyedpi.so` не скачивается: он собирается из исходников в `byedpi/` через
+CMake и NDK (`app/src/main/cpp/CMakeLists.txt`). Готовый файл попадает в APK
+автоматически.
+
+Оба AAR содержат рантайм gomobile (`go.Seq`). Скрипт убирает эту копию из
+`libv2ray.aar`, иначе сборка падает на дублирующихся классах.
+
+Для сборки нужны NDK `27.2.12479018` и CMake `3.22.1`:
+
+```bash
+sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+```
+
+Как работают режимы:
+
+- **Free VPN** — sing-box для hysteria2/tuic, Xray для vless/vmss/trojan.
+  Ядро само создаёт TUN через сервис приложения.
+- **Anti-DPI** — ciadpi (ByeDPI) слушает `127.0.0.1:1081`, sing-box переносит
+  пакеты между TUN и этим портом.
+- **Smart DNS** — только DNS через DoH, без сторонних ядер.
+
+Без AAR сборка не соберётся: заглушек больше нет.
 
 ## CI
 

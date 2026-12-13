@@ -12,6 +12,9 @@ import java.io.FileOutputStream
 interface TunControl {
     /** Builds and establishes the TUN device, or returns null when the system refused it. */
     fun establish(configure: VpnService.Builder.() -> Unit): TunSession?
+
+    /** Excludes one socket of the core from the tunnel, so its traffic goes direct. */
+    fun protect(fd: Int): Boolean
 }
 
 /**
@@ -25,6 +28,9 @@ class TunSession(private val pfd: ParcelFileDescriptor) {
 
     /** Raw descriptor, needed by a native tun2socks bridge. */
     val fd: Int get() = pfd.fd
+
+    /** Keeps the descriptor reachable for engines that hand the fd to native code. */
+    val parcel: ParcelFileDescriptor get() = pfd
 
     @Volatile
     private var closed = false

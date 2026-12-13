@@ -1,16 +1,16 @@
 package com.freedpi.proxy.service.byedpi
 
 import android.util.Log
-import com.freedpi.proxy.core.NativeLibraries
-import com.freedpi.proxy.service.dns.DohServers
-import com.freedpi.proxy.service.tunnel.TunSession
+import com.freedpi.proxy.core.byedpi.ByeDpiNative
+import java.net.InetSocketAddress
+import java.net.Socket
+import kotlin.concurrent.thread
 
 /**
- * Bridge to the native ByeDPI helper.
+ * Bridge to the native ByeDPI helper (ciadpi inside libbyedpi.so).
  *
- * The helper listens on 127.0.0.1:[SOCKS_PORT] and needs a tun2socks bridge for
- * the TUN device. Until `libbyedpi.so` ships, [StubByeDpiAdapter] is returned and
- * no TUN is created, so traffic is never blackholed.
+ * The helper listens on 127.0.0.1:[PORT] as a socks5 proxy. The TUN is moved
+ * by sing-box in front of it, so this class only starts and stops ciadpi.
  */
 interface ByeDpiAdapter {
     /** Short name for the state detail. */
@@ -26,16 +26,13 @@ interface ByeDpiAdapter {
     suspend fun start(preset: AntiDpiPreset, dohUrl: String): Result<Unit>
 
     suspend fun stop()
-
-    /** Hands the TUN descriptor to tun2socks. */
-    fun attachTun(session: TunSession): Result<Unit>
 }
 
 object ByeDpiAdapters {
-    const val SOCKS_PORT = 1080
+    const val PORT = 1081
 
     fun create(): ByeDpiAdapter =
-        if (NativeLibraries.isLoadable(NativeLibraries.BYEDPI)) {
+        if (ByeDpiNative.available) {
             NativeByeDpiAdapter()
         } else {
             Log.w("ByeDpiAdapters", "libbyedpi.so is missing: ANTI_DPI runs in stub mode")
@@ -63,15 +60,9 @@ class StubByeDpiAdapter : ByeDpiAdapter {
     override suspend fun stop() {
         started = false
     }
-
-    override fun attachTun(session: TunSession): Result<Unit> =
-        Result.failure(IllegalStateException("tun2socks is not linked"))
 }
 
-/**
- * Real adapter. It declares the JNI entry points only; the shared library must
- * provide them. Any missing symbol becomes a normal [Result.failure], never a crash.
- */
+/** Real adapter: runs ciadpi in this process through [ByeDpiNative]. */
 class NativeByeDpiAdapter : ByeDpiAdapter {
     override val label = "ByeDPI"
     override val stub = false
@@ -80,34 +71,69 @@ class NativeByeDpiAdapter : ByeDpiAdapter {
     @Volatile
     private var running = false
 
+    @Volatile
+    private var exitCode: Int? = null
+
+    private var worker: Thread? = null
+
     override fun isRunning(): Boolean = running
 
-    override suspend fun start(preset: AntiDpiPreset, dohUrl: String): Result<Unit> = runCatching {
-        val args = mutableListOf("-p", ByeDpiAdapters.SOCKS_PORT.toString())
-        args += preset.args
-        if (DohServers.isUsable(dohUrl)) {
-            args += "--doh"
-            args += dohUrl
-        }
-        val code = nativeStart(args.toTypedArray())
-        check(code == 0) { "byedpi exited with code $code" }
+    override suspend fun start(preset: AntiDpiPreset, dohUrl: String): Result<Unit> {
+        if (running) return Result.success(Unit)
+        exitCode = null
+
+        val args = buildList {
+            add("ciadpi")
+            add("-i")
+            add("127.0.0.1")
+            add("-p")
+            add(ByeDpiAdapters.PORT.toString())
+            addAll(preset.args)
+        }.toTypedArray()
+
         running = true
+        worker = thread(name = "byedpi", isDaemon = true) {
+            val code = ByeDpiNative.start(args)
+            exitCode = code
+            running = false
+            Log.i("NativeByeDpiAdapter", "ciadpi exited with $code")
+        }
+
+        // ciadpi opens the socks port almost at once; wait for it or fail.
+        repeat(PORT_WAIT_STEPS) {
+            if (isPortOpen()) return Result.success(Unit)
+            if (!running) {
+                val code = exitCode
+                return Result.failure(
+                    IllegalStateException("ByeDPI не запустился (код $code). Проверьте пресет."),
+                )
+            }
+            Thread.sleep(PORT_WAIT_STEP_MS)
+        }
+        stop()
+        return Result.failure(IllegalStateException("ByeDPI не открыл порт ${ByeDpiAdapters.PORT}"))
     }
 
     override suspend fun stop() {
-        if (running) {
-            runCatching { nativeStop() }
+        if (running || worker != null) {
+            runCatching { ByeDpiNative.stop() }
         }
+        worker?.join(STOP_WAIT_MS)
+        worker = null
         running = false
     }
 
-    override fun attachTun(session: TunSession): Result<Unit> = runCatching {
-        check(nativeTun2Socks(session.fd)) { "tun2socks refused the descriptor" }
+    private fun isPortOpen(): Boolean = runCatching {
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress("127.0.0.1", ByeDpiAdapters.PORT), SOCKET_TIMEOUT_MS)
+        }
+        true
+    }.getOrDefault(false)
+
+    private companion object {
+        const val PORT_WAIT_STEPS = 20
+        const val PORT_WAIT_STEP_MS = 100L
+        const val SOCKET_TIMEOUT_MS = 300
+        const val STOP_WAIT_MS = 1_000L
     }
-
-    private external fun nativeStart(args: Array<String>): Int
-
-    private external fun nativeStop()
-
-    private external fun nativeTun2Socks(fd: Int): Boolean
 }

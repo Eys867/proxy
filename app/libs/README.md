@@ -1,16 +1,21 @@
 # app/libs — native AAR cores
 
-Put the prebuilt AAR files here. They are **not** committed (see `.gitignore`).
+The AAR files are **not** committed (see `.gitignore`). Get them with the script
+in the repository root:
 
-| File            | Core              | Source                                        |
-|-----------------|-------------------|-----------------------------------------------|
-| `libbox.aar`    | sing-box          | sing-box release `libbox.aar` (Android)       |
-| `libv2ray.aar`  | Xray / v2ray core | 2dust AndroidLibXrayLite or v2rayNG release   |
+```bash
+./tools/fetch-cores.sh
+```
 
-The build picks up any of these files automatically (`app/build.gradle.kts`).
-When no AAR is present, `assembleDebug` still succeeds and uses the stub engine
-in `app/src/debug/java/.../StubTunnelEngine.kt`.
+| File            | Core              | Source                                                    |
+|-----------------|-------------------|-----------------------------------------------------------|
+| `libbox.aar`    | sing-box          | JitPack `com.github.singbox-android:libbox:1.14.3`        |
+| `libv2ray.aar`  | Xray / v2ray core | GitHub `2dust/AndroidLibXrayLite` release `v26.12.11`     |
 
 Notes:
-- Use AARs built for `arm64-v8a` and `armeabi-v7a`.
-- After adding an AAR, sync Gradle and check with `:app:dependencies`.
+- Both AARs ship the gomobile runtime (`go/*` classes). The script removes that
+  copy from `libv2ray.aar`, because the Android build rejects duplicate classes.
+  `libbox.aar` keeps its copy and Xray uses it.
+- ABIs in the APK: `arm64-v8a`, `armeabi-v7a` (see `abiFilters`).
+- ByeDPI is not an AAR: its C sources are in `app/src/main/cpp/byedpi` and are
+  built into `libbyedpi.so` by CMake.

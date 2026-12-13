@@ -3,14 +3,16 @@ package com.freedpi.proxy.service
 import com.freedpi.proxy.core.EngineConfig
 import com.freedpi.proxy.core.EngineHandle
 import com.freedpi.proxy.core.EngineType
+import com.freedpi.proxy.core.libbox.SingBoxConfig
+import com.freedpi.proxy.core.xray.XrayConfig
 import com.freedpi.proxy.data.db.ProxyNodeEntity
 
 /**
  * Turns a stored node into an engine request.
  *
- * The URI stays raw on purpose: the core adapter parses it, so a new protocol
- * needs no change here. [rawConfig] therefore holds the original `vless://` /
- * `vmess://` / ... URI.
+ * Each core parses the share link itself and gets a full JSON config:
+ * sing-box for hysteria2 / tuic / anything sing-box supports, Xray for
+ * vless / vmess / trojan.
  */
 object NodeConfigMapper {
 
@@ -27,10 +29,13 @@ object NodeConfigMapper {
         type = type,
         socksPort = LOCAL_SOCKS_PORT,
         dnsServer = null,
-        rawConfig = node.rawUri,
+        rawConfig = when (type) {
+            EngineType.LIBV2RAY -> XrayConfig.forNode(node).toString()
+            else -> SingBoxConfig.forNode(node).toString()
+        },
     )
 
-    /** Short line for the state detail, for example "vless-reality · host · stub". */
+    /** Short line for the state detail, for example "vless-reality · host · libv2ray". */
     fun describe(handle: EngineHandle, node: ProxyNodeEntity): String =
         "${node.protocol} · ${node.host} · ${handle.label}"
 }
