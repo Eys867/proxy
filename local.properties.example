@@ -1,0 +1,12 @@
+# Copy to local.properties (git-ignored) and fill in locally.
+# Every value below can also come from the environment with the same name.
+
+sdk.dir=C\:\\Users\\<user>\\AppData\\Local\\Android\\Sdk
+
+# Release signing (env vars: RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD,
+# RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD).
+# Path is relative to the project root, or absolute.
+RELEASE_STORE_FILE=keystore/release.jks
+RELEASE_STORE_PASSWORD=
+RELEASE_KEY_ALIAS=
+RELEASE_KEY_PASSWORD=

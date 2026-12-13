@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose draws the UI; the platform theme only provides the window shell. -->
+    <style name="Theme.FreeDpi" parent="android:Theme.Material.NoActionBar" />
+</resources>

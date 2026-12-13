@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FreeDpi</string>
+
+    <!-- Tunnel notification -->
+    <string name="notif_channel_name">Состояние туннеля</string>
+    <string name="notif_channel_desc">Постоянное уведомление о работе VPN-сервиса</string>
+    <string name="notif_action_stop">Стоп</string>
+    <string name="notif_action_reconnect">Переподключить</string>
+
+    <!-- Modes -->
+    <string name="mode_free_vpn">Свободный VPN</string>
+    <string name="mode_smart_dns">Умный DNS</string>
+    <string name="mode_anti_dpi">Анти-ТСПУ</string>
+    <string name="mode_off">Выключено</string>
+
+    <!-- Phases -->
+    <string name="phase_off">Выключено</string>
+    <string name="phase_connecting">Подключение…</string>
+    <string name="phase_connected">Подключено</string>
+    <string name="phase_stopping">Отключение…</string>
+    <string name="phase_error">Ошибка</string>
+
+    <!-- Source badges -->
+    <string name="badge_cdn">CDN</string>
+    <string name="badge_raw">RAW</string>
+    <string name="badge_cache">Кэш</string>
+    <string name="badge_stale">Устарело</string>
+
+    <!-- Errors -->
+    <string name="error_no_permission">Нет разрешения VPN. Откройте приложение и разрешите подключение.</string>
+    <string name="error_start_failed">Не удалось запустить туннель.</string>
+
+    <!-- VPN session name -->
+    <string name="vpn_session_name">FreeDpi</string>
+
+    <!-- Widget and quick settings tile -->
+    <string name="widget_description">Режимы FreeDpi, статус и переподключение</string>
+    <string name="tile_label">FreeDpi</string>
+</resources>
