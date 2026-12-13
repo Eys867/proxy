@@ -63,7 +63,7 @@ jobs:
           key: cores-${{ hashFiles('tools/fetch-cores.sh') }}-libbox-1.14.3-libv2ray-v26.12.11
 
       - name: Fetch native cores
-        run: ./tools/fetch-cores.sh
+        run: bash tools/fetch-cores.sh
 
       - name: Ensure Gradle wrapper
         run: |
