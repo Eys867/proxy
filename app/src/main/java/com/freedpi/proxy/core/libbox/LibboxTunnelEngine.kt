@@ -27,7 +27,7 @@ import java.io.File
  * resolves DNS over DoH and runs the node outbound.
  */
 class LibboxTunnelEngine(
-    private val filesDir: File,
+    private val context: android.content.Context,
     private val tun: TunControl,
 ) : TunnelEngine {
 
@@ -45,9 +45,14 @@ class LibboxTunnelEngine(
         runCatching {
             val json = config.rawConfig?.takeIf { it.isNotBlank() }
                 ?: error("Пустой конфиг sing-box")
-            ensureSetup(filesDir)
+            ensureSetup(context)
+            Log.i(TAG, "config: $json")
+            // A bad config makes the Go side panic and kills the whole process.
+            // Check it here first: a wrong config becomes a normal error.
+            Libbox.checkConfig(json)
+            Log.i(TAG, "config accepted, starting the command server")
 
-            val platform = LibboxPlatform(tun) { session = it }
+            val platform = LibboxPlatform(context, tun) { session = it }
             val handler = object : CommandServerHandler {
                 override fun serviceStop() {
                     Log.i(TAG, "sing-box asked to stop")
@@ -64,13 +69,16 @@ class LibboxTunnelEngine(
                 override fun triggerNativeCrash() = error("native crash requested")
 
                 override fun writeDebugMessage(message: String) {
-                    Log.d(TAG, message)
+                    Log.i(TAG, message)
                 }
             }
 
             val newServer = CommandServer(handler, platform)
+            Log.i(TAG, "command server created")
             newServer.start()
-            newServer.startOrReloadService(json, null)
+            Log.i(TAG, "command server started, loading the config")
+            newServer.startOrReloadService(json, io.nekohasekai.libbox.OverrideOptions())
+            Log.i(TAG, "config loaded, sing-box is running")
             server = newServer
             _state.value = EngineState.Running(System.currentTimeMillis())
         }.onFailure {
@@ -100,8 +108,11 @@ class LibboxTunnelEngine(
         private var configured = false
 
         @Synchronized
-        fun ensureSetup(filesDir: File) {
+        fun ensureSetup(context: android.content.Context) {
             if (configured) return
+            // gomobile needs the app context to reach Java objects from Go.
+            go.Seq.setContext(context.applicationContext)
+            val filesDir = context.filesDir
             Libbox.setup(
                 SetupOptions().apply {
                     basePath = filesDir.absolutePath
@@ -109,7 +120,7 @@ class LibboxTunnelEngine(
                     tempPath = File(filesDir, "tmp").apply { mkdirs() }.absolutePath
                     fixAndroidStack = true
                     logMaxLines = 500
-                    debug = false
+                    debug = true
                 },
             )
             configured = true

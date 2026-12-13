@@ -6,9 +6,14 @@ enum class AntiDpiPreset(
     val title: String,
     val args: List<String>,
 ) {
-    LIGHT("light", "Лёгкий", listOf("-a", "1", "-d", "1")),
-    MEDIUM("medium", "Средний", listOf("-a", "1", "-d", "1", "-s", "-f", "-1", "-t", "2")),
-    STRONG("strong", "Сильный", listOf("-a", "3", "-d", "2", "-s", "-f", "-1", "-e", "2", "-t", "4")),
+    // Flags follow ciadpi 0.17 (hufrea/byedpi): --disorder / --split / --fake.
+    LIGHT("light", "Лёгкий", listOf("--disorder", "1")),
+    MEDIUM("medium", "Средний", listOf("--disorder", "1", "--split", "1+s")),
+    STRONG(
+        "strong",
+        "Сильный",
+        listOf("--disorder", "1", "--split", "1+s", "--fake", "-1", "--ttl", "8"),
+    ),
     ;
 
     companion object {

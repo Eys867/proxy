@@ -55,7 +55,7 @@ class AntiDpiRunner(
             return@withContext Result.success(Unit)
         }
 
-        val engine = LibboxTunnelEngine(context.filesDir, tun)
+        val engine = LibboxTunnelEngine(context, tun)
         val config = EngineConfig(
             type = EngineType.LIBBOX,
             rawConfig = SingBoxConfig.front(ByeDpiAdapters.PORT).toString(),

@@ -5,8 +5,11 @@ package com.freedpi.proxy.core
  * Step 1 only checks presence; nothing is loaded yet.
  */
 object NativeLibraries {
-    const val LIBBOX = "libbox"
-    const val LIBV2RAY = "libv2ray"
+    // System.loadLibrary adds the "lib" prefix and the ".so" suffix itself, so
+    // these are the real file names without them:
+    // libbox.so, libgojni.so (Xray), libbyedpi.so.
+    const val LIBBOX = "box"
+    const val LIBV2RAY = "gojni"
     const val BYEDPI = "byedpi"
 
     val all = listOf(LIBBOX, LIBV2RAY, BYEDPI)

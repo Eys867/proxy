@@ -1,11 +1,11 @@
 package com.freedpi.proxy.core.libbox
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.util.Log
-import com.freedpi.proxy.core.EngineConfig
-import com.freedpi.proxy.core.EngineState
-import com.freedpi.proxy.core.EngineType
-import com.freedpi.proxy.core.TunnelEngine
 import com.freedpi.proxy.service.tunnel.TunControl
 import com.freedpi.proxy.service.tunnel.TunSession
 import io.nekohasekai.libbox.BridgeOptions
@@ -24,22 +24,25 @@ import io.nekohasekai.libbox.ShellSession
 import io.nekohasekai.libbox.StringIterator
 import io.nekohasekai.libbox.TunOptions
 import io.nekohasekai.libbox.WIFIState
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * sing-box platform glue.
  *
  * The app owns the VPN permission and the TUN device, so [openTun] maps the
  * sing-box tun options to a [android.net.VpnService.Builder] call and hands the
- * descriptor back to Go. Everything the app does not need (root shell, bridge,
- * WIFI state) is answered with a neutral value or an exception.
+ * descriptor back to Go. The default-interface monitor tells sing-box which
+ * physical network to dial through, because the app itself is excluded from
+ * its own VPN.
  */
 internal class LibboxPlatform(
+    private val context: Context,
     private val tun: TunControl,
     private val onTun: (TunSession) -> Unit,
 ) : PlatformInterface {
+
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var monitorListener: InterfaceUpdateListener? = null
 
     override fun openTun(options: TunOptions): Int {
         val mtu = options.mtu
@@ -48,6 +51,8 @@ internal class LibboxPlatform(
         val v4 = options.inet4Address.toPrefixList()
         val v6 = options.inet6Address.toPrefixList()
         val dns = options.dnsServerAddress.toStringList()
+
+        Log.i(TAG, "openTun: mtu=$mtu autoRoute=$autoRoute v4=$v4 v6=$v6 dns=$dns")
 
         val session = tun.establish {
             setMtu(mtu)
@@ -62,11 +67,48 @@ internal class LibboxPlatform(
             }
         } ?: error("VPN-разрешение не выдано")
         onTun(session)
+        Log.i(TAG, "openTun: fd=${session.fd}")
         return session.fd
     }
 
     override fun autoDetectInterfaceControl(fd: Int) {
         if (!tun.protect(fd)) Log.w(TAG, "protect(fd=$fd) refused")
+    }
+
+    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
+        monitorListener = listener
+        if (networkCallback != null) return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = publish(network)
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) =
+                publish(network)
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
+                publish(network)
+        }
+        networkCallback = callback
+        runCatching { connectivity?.registerDefaultNetworkCallback(callback) }
+            .onFailure { Log.e(TAG, "cannot watch the default network", it) }
+    }
+
+    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
+        monitorListener = null
+        networkCallback?.let { runCatching { connectivity?.unregisterNetworkCallback(it) } }
+        networkCallback = null
+    }
+
+    private fun publish(network: Network) {
+        val listener = monitorListener ?: return
+        val manager = connectivity ?: return
+        val link = manager.getLinkProperties(network) ?: return
+        val name = link.interfaceName ?: return
+        val index = runCatching { java.net.NetworkInterface.getByName(name)?.index }.getOrNull() ?: return
+        val caps = manager.getNetworkCapabilities(network)
+        val expensive = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)?.not() ?: false
+        val constrained = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_CONGESTED)?.not() ?: false
+        runCatching { listener.updateDefaultInterface(name, index, expensive, constrained) }
+            .onFailure { Log.e(TAG, "updateDefaultInterface($name) failed", it) }
     }
 
     override fun getInterfaces(): NetworkInterfaceIterator {
@@ -119,10 +161,6 @@ internal class LibboxPlatform(
     override fun lookupSFTPServer(): String =
         throw UnsupportedOperationException("sftp is not used")
 
-    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) = Unit
-
-    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) = Unit
-
     override fun startNeighborMonitor(listener: NeighborUpdateListener?) = Unit
 
     override fun closeNeighborMonitor(listener: NeighborUpdateListener?) = Unit
@@ -147,7 +185,7 @@ internal class LibboxPlatform(
 
     override fun underNetworkExtension(): Boolean = false
 
-    override fun usePlatformAutoDetectInterfaceControl(): Boolean = false
+    override fun usePlatformAutoDetectInterfaceControl(): Boolean = true
 
     override fun usePlatformBridge(): Boolean = false
 

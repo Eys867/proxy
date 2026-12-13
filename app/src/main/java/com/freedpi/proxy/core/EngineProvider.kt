@@ -27,7 +27,7 @@ object EngineProvider {
         tun: com.freedpi.proxy.service.tunnel.TunControl,
     ): EngineHandle {
         val engine: TunnelEngine = when (type) {
-            EngineType.LIBBOX -> com.freedpi.proxy.core.libbox.LibboxTunnelEngine(context.filesDir, tun)
+            EngineType.LIBBOX -> com.freedpi.proxy.core.libbox.LibboxTunnelEngine(context, tun)
             EngineType.LIBV2RAY -> com.freedpi.proxy.core.xray.XrayTunnelEngine(context, tun)
             EngineType.BYEDPI -> com.freedpi.proxy.core.xray.XrayTunnelEngine(context, tun)
         }

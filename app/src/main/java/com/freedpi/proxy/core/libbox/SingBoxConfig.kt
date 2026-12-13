@@ -37,7 +37,8 @@ object SingBoxConfig {
     )
 
     private fun base(proxyOutbounds: JSONArray): JSONObject = JSONObject().apply {
-        put("log", JSONObject().put("level", "warn").put("timestamp", true))
+        put("log", JSONObject().put("level", "info").put("timestamp", true))
+        // sing-box 1.14 removed the legacy server strings, so use typed entries.
         put(
             "dns",
             JSONObject()
@@ -46,18 +47,13 @@ object SingBoxConfig {
                     JSONArray()
                         .put(
                             JSONObject()
+                                .put("type", "https")
                                 .put("tag", "remote")
-                                .put("address", DOH_URL)
+                                .put("server", "1.1.1.1")
                                 .put("detour", "proxy"),
                         )
-                        .put(
-                            JSONObject()
-                                .put("tag", "local")
-                                .put("address", "local")
-                                .put("detour", "direct"),
-                        ),
+                        .put(JSONObject().put("type", "local").put("tag", "local")),
                 )
-                .put("rules", JSONArray().put(JSONObject().put("outbound", "any").put("server", "remote")))
                 .put("final", "remote"),
         )
         put(
@@ -81,9 +77,7 @@ object SingBoxConfig {
         put(
             "route",
             JSONObject()
-                // The app is excluded from its own VPN, so core sockets are
-                // routed by Android; no default-interface monitor is needed.
-                .put("auto_detect_interface", false)
+                .put("auto_detect_interface", true)
                 .put("final", "proxy")
                 .put(
                     "rules",
