@@ -320,7 +320,7 @@ class BypassVpnService : VpnService(), TunControl {
             .setBlocking(true)
 
         // Our own DNS/DoH sockets must bypass the tunnel, or they would loop.
-        runCatching { addDisallowedApplication(packageName) }
+        runCatching { builder.addDisallowedApplication(packageName) }
             .onFailure { Log.w(TAG, "cannot exclude own traffic: ${it.message}") }
 
         builder.configure()

@@ -17,8 +17,8 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
+import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.defaultWeight
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
@@ -99,7 +99,7 @@ private fun WidgetContent(state: BypassState) {
 }
 
 @Composable
-private fun ModeChip(label: String, mode: BypassMode, state: BypassState, color: Color) {
+private fun RowScope.ModeChip(label: String, mode: BypassMode, state: BypassState, color: Color) {
     val active = if (mode == BypassMode.OFF) {
         !state.isActive
     } else {

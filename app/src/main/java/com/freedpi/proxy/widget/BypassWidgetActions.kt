@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.updateAll
 import com.freedpi.proxy.service.BypassController
@@ -23,9 +24,10 @@ object WidgetParameters {
     val COMMAND = ActionParameters.Key<String>("widget_command")
 
     fun parameters(command: String, mode: String? = null): ActionParameters =
-        ActionParameters().apply {
-            this[COMMAND] = command
-            if (mode != null) this[MODE] = mode
+        if (mode == null) {
+            actionParametersOf(COMMAND to command)
+        } else {
+            actionParametersOf(COMMAND to command, MODE to mode)
         }
 }
 

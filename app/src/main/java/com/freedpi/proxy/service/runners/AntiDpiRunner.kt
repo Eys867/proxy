@@ -76,9 +76,11 @@ class AntiDpiRunner(
             )
         }
 
-        relay = DnsRelay(newSession, resolver) { latencyMs ->
-            publish(RunnerUpdate(latencyMs = latencyMs))
-        }.start(scope)
+        relay = DnsRelay(
+            session = newSession,
+            resolver = resolver,
+            onLatency = { latencyMs -> publish(RunnerUpdate(latencyMs = latencyMs)) },
+        ).start(scope)
         watchdog = scope.launch { watchProcess() }
         Result.success(Unit)
     }

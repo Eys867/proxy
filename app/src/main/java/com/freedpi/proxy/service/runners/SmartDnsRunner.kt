@@ -38,9 +38,11 @@ class SmartDnsRunner(
 
         session = newSession
         publish(RunnerUpdate(detail = "DoH: ${resolver.hostLabel}"))
-        relay = DnsRelay(newSession, resolver) { latencyMs ->
-            publish(RunnerUpdate(latencyMs = latencyMs))
-        }.start(scope)
+        relay = DnsRelay(
+            session = newSession,
+            resolver = resolver,
+            onLatency = { latencyMs -> publish(RunnerUpdate(latencyMs = latencyMs)) },
+        ).start(scope)
         Result.success(Unit)
     }
 
